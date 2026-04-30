@@ -1,0 +1,22 @@
+#include <iostream>
+#include <string>
+#include "resolver.h"
+using namespace std;
+
+int main(int argc, char* argv[]) {
+    // start a thread to call commandline
+    // ./main domainq 
+    if (argc != 3) {
+        std::cerr << "Error: Must be in format ./main <globalDomain> <query>" <<std::endl;
+        return 1;
+    }
+
+    std::string answer = iterativeDNS(argv[1], argv[2]);
+
+    return 0;
+}
+
+// void commandLine(int argc, char* argv[]) {
+//     // resolve dns queries from cli
+
+// }
