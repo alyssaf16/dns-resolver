@@ -1,6 +1,9 @@
-CXX = clang++
-CXXFLAGS = -std=c++17 -I/opt/homebrew/include
-LDFLAGS = -L/opt/homebrew/lib -lldns
+CXX = g++
+CXXFLAGS = -std=c++17
+LDFLAGS = -lldns
 
 main: main.cpp
-	$(CXX) $(CXXFLAGS) main.cpp $(LDFLAGS) -o main
+	$(CXX) $(CXXFLAGS) main.cpp resolver.cpp $(LDFLAGS) -o main
+
+clean:
+	rm -f main
