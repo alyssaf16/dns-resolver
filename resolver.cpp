@@ -32,8 +32,9 @@ std::string iterativeDNS(char* domainQuery, char* requestType) {
     ldns_rdf *domain = ldns_dname_new_frm_str(domainQuery);
     ldns_pkt *query = ldns_pkt_query_new(domain, LDNS_RR_TYPE_A, LDNS_RR_CLASS_IN, 0); // change to be requestType
     //request(domainQuery, requestType)
-
-
+    sendQuery(server, ldns_pkt)
+    
+    // reassign the namespace
     while () {
         // 
     }
@@ -44,7 +45,7 @@ std::string iterativeDNS(char* domainQuery, char* requestType) {
 
 
 // helper
-void sendQuery(std::string serverIP, lnds_pkt *query) {
+ldns_rdf* sendQuery(std::string serverIP, lnds_pkt *query) {
     uint8_t *buffer = nullptr_t;
     ldns_status status = ldns_pkt2wire(&wire_buf, query, &wire_size);
     if (status != LDNS_STATUS_OK) {
@@ -55,9 +56,30 @@ void sendQuery(std::string serverIP, lnds_pkt *query) {
     ldns_pkt *response = nullptr;
     struct sockaddr_storage serverAddr;
     size_t addrLen = sizeof(serverAddr);
+    // send the query to the server - serialize DNS library
     ldns_rdf *serverRDF = ldns_rdf_new_frm_str(LDNS_RDF_TYPE_A, serverIP.c_str())
     ldns_rdf2native_sockaddr_storage(serverRDF, 53, &serverAddr, &addrLen);
     ldns_udp_send(&response, query, &serverAddr, addrLen, timeout);
+
+    ldns_rr_list *answer = ldns_pkt_answer(response);
+    ldns_rr_list *authority = ldns_pkt_authority(response);
+    ldns_rr_list *additional = ldns_pkt_additional(response);
+
+    size_t count_ans = ldns_rr_list_rr_count(answer);
+    size_t count_auth = ldns_rr_list_rr_count(authority);
+    size_t count_add = ldns_rr_list_rr_count(additional);
+
+    if (count_ans > 0) {
+        return ldns_rr_list_rr(answer, 0);
+    }
+    if (count_auth > 0) {
+        // must loop through all until we reach one that doesnt' fail - idk?
+        for (int i = 0; i < count_auth; i++) {
+            if (count_auth[i]) {
+                return 
+            }
+        }
+    }
     free(wire_buf);
 
 }
