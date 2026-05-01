@@ -1,6 +1,7 @@
 #ifndef RESOLVER_H
 #define RESOLVER_H
 
-string iterativeDNS();
+// std::string iterativeDNS(std::string domainQuery, std::string requestType);
+std::string iterativeDNS(char* domainQuery, char* requestType);
 
 #endif

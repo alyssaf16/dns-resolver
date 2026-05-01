@@ -21,6 +21,7 @@ const std::array<std::string, 13> ROOT_SERVERS = {
     "202.12.27.33"   // m.root-servers.net
 };
 
+// std::string iterativeDNS(std::string domainQuery, std::string requestType) {
 std::string iterativeDNS(char* domainQuery, char* requestType) {
     // send a dns packet to a root server
         // use serialize library
@@ -29,10 +30,13 @@ std::string iterativeDNS(char* domainQuery, char* requestType) {
 
     // send DNS query aka packet request
     ldns_rdf *domain = ldns_dname_new_frm_str(domainQuery);
-    ldns_pkt *query = ldns_pkt_query_new(domain, LDNS_RR_TYPE_A, LDNS_RR_CLASS_IN, 0) // change to be requestType
+    ldns_pkt *query = ldns_pkt_query_new(domain, LDNS_RR_TYPE_A, LDNS_RR_CLASS_IN, 0); // change to be requestType
     //request(domainQuery, requestType)
 
 
+    while () {
+        // 
+    }
 
 }
 
@@ -40,7 +44,21 @@ std::string iterativeDNS(char* domainQuery, char* requestType) {
 
 
 // helper
-void sendQuery(lnds_pkt *query) {
+void sendQuery(std::string serverIP, lnds_pkt *query) {
+    uint8_t *buffer = nullptr_t;
+    ldns_status status = ldns_pkt2wire(&wire_buf, query, &wire_size);
+    if (status != LDNS_STATUS_OK) {
+        std::cerr << "Error: ldns status is not okay" <<std::endl;
+        return;
+    }
+    uint32_t timeout = 3000;
+    ldns_pkt *response = nullptr;
+    struct sockaddr_storage serverAddr;
+    size_t addrLen = sizeof(serverAddr);
+    ldns_rdf *serverRDF = ldns_rdf_new_frm_str(LDNS_RDF_TYPE_A, serverIP.c_str())
+    ldns_rdf2native_sockaddr_storage(serverRDF, 53, &serverAddr, &addrLen);
+    ldns_udp_send(&response, query, &serverAddr, addrLen, timeout);
+    free(wire_buf);
 
 }
 
