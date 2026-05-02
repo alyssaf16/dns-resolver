@@ -47,7 +47,9 @@ std::string iterativeDNS(char* domainQuery, char* requestType) {
 // helper
 ldns_rdf* sendQuery(std::string serverIP, lnds_pkt *query) {
     uint8_t *buffer = nullptr_t;
-    ldns_status status = ldns_pkt2wire(&wire_buf, query, &wire_size);
+    size_t size = 0;
+    // fill the buffer with query
+    ldns_status status = ldns_pkt2wire(&buffer, query, &wire_size);
     if (status != LDNS_STATUS_OK) {
         std::cerr << "Error: ldns status is not okay" <<std::endl;
         return;
@@ -61,6 +63,7 @@ ldns_rdf* sendQuery(std::string serverIP, lnds_pkt *query) {
     ldns_rdf2native_sockaddr_storage(serverRDF, 53, &serverAddr, &addrLen);
     ldns_udp_send(&response, query, &serverAddr, addrLen, timeout);
 
+    // unpack the repsonse
     ldns_rr_list *answer = ldns_pkt_answer(response);
     ldns_rr_list *authority = ldns_pkt_authority(response);
     ldns_rr_list *additional = ldns_pkt_additional(response);
@@ -74,13 +77,20 @@ ldns_rdf* sendQuery(std::string serverIP, lnds_pkt *query) {
     }
     if (count_auth > 0) {
         // must loop through all until we reach one that doesnt' fail - idk?
-        for (int i = 0; i < count_auth; i++) {
-            if (count_auth[i]) {
-                return 
-            }
-        }
+        // for (int i = 0; i < count_auth; i++) {
+
+            // if (count_auth[i]) {
+            //     return 
+            // }
+        // }
+        int index = rand() % count_add;
+        std::string server = ldns_rr_list_rr(additional, index)
+        sendQuery(server, )
+
     }
-    free(wire_buf);
+
+    
+    free(buffer);
 
 }
 
