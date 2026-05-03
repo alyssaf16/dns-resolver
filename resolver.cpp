@@ -21,17 +21,13 @@ const std::array<std::string, 13> ROOT_SERVERS = {
     "202.12.27.33"   // m.root-servers.net
 };
 
-// std::string iterativeDNS(std::string domainQuery, std::string requestType) {
-std::string iterativeDNS(char* domainQuery, char* requestType) {
-    // send a dns packet to a root server
-        // use serialize library
+// returns an IP address for the domain
+ldns_rr_list* iterativeDNS(char* domainQuery, char* requestType) {
+    // randomly select a root server to use
     int index = rand() % ROOT_SERVERS.size();
     std::string server = ROOT_SERVERS[index];
     
     while (true) {
-        // send DNS query aka packet request
-        // ldns_rdf *domain = ldns_dname_new_frm_str(domainQuery);
-        // ldns_pkt *query = ldns_pkt_query_new(domain, LDNS_RR_TYPE_A, LDNS_RR_CLASS_IN, 0); // change to be requestType
         ldns_pkt *response = sendQuery(server, domainQuery)
         // if response does not has final answer
         if (response == nullptr) {
@@ -46,32 +42,39 @@ std::string iterativeDNS(char* domainQuery, char* requestType) {
         size_t count_ans = ldns_rr_list_rr_count(answer);
         size_t count_auth = ldns_rr_list_rr_count(authority);
         size_t count_add = ldns_rr_list_rr_count(additional);
+
         // if answer has final A record
         if (count_ans > 0) {
-            return ldns_rr_list_rr(answer, 0);
+            // need to free response but answer is owned by it and we need to keep it
+            ldns_rr *result = ldns_rr_list_clone(answer);
+            ldns_pkt_free(response);
+            // return the list of possible records
+            return result;
         }
-        // if additoinal 
-        if (count_add > 0) {
-            ldns_rr *add_rr = ldns_rr_list_rr(additional, 0);
-            if (ldns_rr_get_type(add_rr) == LDNS_RR_TYPE_A) {
-                ldns_rdf *ipd_rdf = ldns_rr_rdf(add_rr, 0);
-                char *ip_str = ldns_rdf2str(ip_rdf);
-                server = std::string(ip_str);
-                free(ip_str);
-                continue;
-            }
-        }
+
         // if authority has ns record
         if (count_auth > 0) {
-            // must loop through all until we reach one that doesnt' fail - idk?
-            index = rand() % count_auth;
-            ldns_rr *rr = ldns_rr_list_rr(authority, index);
-            ldns_rdf *ns_name = ldns_rr_rdf(rr, 0);
-            char *ns_str = ldns_rdf2str(ns_name);
-            server = iterativeDNS(ns_str);
-            free(ns_str)
+            std::string nextServer = "";
+            // auth and add should be in parallel with each other but not gaurenteed so have this n^2 loop to find match but we can delete
+            for (size_t i = 0; i < count_auth; i++) {
+                ldns_rr *rr = ldns_rr_list_rr(authority, index);
+                ldns_rdf *ns_name = ldns_rr_rdf(rr, 0);
+                // get ip address
+                nextServer = findMatchRecord(additional, ns_name);
+                if (!nextServer.empty()) {
+                    break
+                }
+            }
+            ldns_pkt_free(response);
+            // if we didn't find any match, then return null
+            if (nextServer.empty()) {
+                return nullptr;
+            }
+            server = nextServer;
             continue;
         }
+        // stop if there isn't any authority
+        ldns_pkt_free(response);
         return nullptr;
     }
 
@@ -81,60 +84,83 @@ std::string iterativeDNS(char* domainQuery, char* requestType) {
     // //request(domainQuery, requestType)
     // sendQuery(server, ldns_pkt)
 
+            // if additional 
+        // if (count_add > 0) {
+        //     ldns_rr *add_rr = ldns_rr_list_rr(additional, 0);
+        //     if (ldns_rr_get_type(add_rr) == LDNS_RR_TYPE_A) {
+        //         ldns_rdf *ipd_rdf = ldns_rr_rdf(add_rr, 0);
+        //         char *ip_str = ldns_rdf2str(ip_rdf);
+        //         server = std::string(ip_str);
+        //         free(ip_str);
+        //         continue;
+        //     }
+        // }
+
 }
 
+std::string findMatchRecord(ldns_rr_list *additional, ldns_rdf *ns_name) {
+    size_t count = ldns_rr_list_count(additional);
+    for (size_t i = 0; i < count; i++) {
+        ldns_rr *addRecord = ldns_rr_list_rr(additional, i);
+        if (ldns_dname_compare(ldns_rr_owner(addRecord), ns_name)) == 0 && ldns_rr_get_type(addRecord) == LDNS_RR_TYPE_A {
+            char *ip = ldns_rdf2str(ldns_rr_rdf(addRecord, 0));
+            std:string result = ip;
+            free(ip);
+            return result;
+        }
+    }
+    return "";
+}
 
 
 
 // helper that sends 1 DNS question to 1 server, returning raw DNS response pkt
 ldns_pkt* sendQuery(std::string serverIP, std::string domainQuery) {
+    ldns_rdf *domain = ldns_dname_new_frm_str(domainQuery);
+    if (domain == nullptr) {
+        std::cerr << "Error: domain is null" <<std::endl;
+        return nullptr;
+    }
+    ldns_pkt *query = ldns_pkt_query_new(domain, LDNS_RR_TYPE_A, LDNS_RR_CLASS_IN, 0); // change to be requestType
+    if (query == nullptr) {
+        ldns_rdf_free(domain);
+        std::cerr << "Error: could not create query packet" <<std::endl;
+        return nullptr;
+    }
+    
     uint8_t *buffer = nullptr_t;
     size_t size = 0;
-    ldns_rdf *domain = ldns_dname_new_frm_str(domainQuery);
-    ldns_pkt *query = ldns_pkt_query_new(domain, LDNS_RR_TYPE_A, LDNS_RR_CLASS_IN, 0); // change to be requestType
     // fill the buffer with query
-    ldns_status status = ldns_pkt2wire(&buffer, query, &wire_size);
+ldns_status status = ldns_pkt2wire(&buffer, query, &size);
     if (status != LDNS_STATUS_OK) {
         std::cerr << "Error: ldns status is not okay" <<std::endl;
-        return NULL;
+        ldns_pkt_free(query);
+        return nullptr;
     }
-    uint32_t timeout = 3000;
+
+    ldns_rdf *serverRDF = ldns_rdf_new_frm_str(LDNS_RDF_TYPE_A, serverIP.c_str());
+    if (serverRDF == nullptr) {
+        std::cerr << "Error: server ip is invalid" <<std::endl;
+        free(buffer);
+        ldns_pkt_free(query);
+        return nullptr;
+    }
+
     ldns_pkt *response = nullptr;
     struct sockaddr_storage serverAddr;
     size_t addrLen = sizeof(serverAddr);
     // send the query to the server - serialize DNS library
-    ldns_rdf *serverRDF = ldns_rdf_new_frm_str(LDNS_RDF_TYPE_A, serverIP.c_str());
     ldns_rdf2native_sockaddr_storage(serverRDF, 53, &serverAddr, &addrLen);
-    ldns_udp_send(&response, query, &serverAddr, addrLen, timeout);
+    ldns_status send_status = ldns_udp_send(&response, query, &serverAddr, addrLen, timeout);
     free(buffer);
+    ldns_rdf_free(serverRDF);
+    ldns_pkt_free(query);
+    if (send_status != LDNS_STATUS_OK || response == nullptr) {
+        std::cerr << "Error: couldn't send query" <<std::endl;
+        return nullptr;
+    }
     // we unpack in the iterativeDNS function
     return response;
-    // unpack the repsonse
-    // ldns_rr_list *answer = ldns_pkt_answer(response);
-    // ldns_rr_list *authority = ldns_pkt_authority(response);
-    // ldns_rr_list *additional = ldns_pkt_additional(response);
-
-    // size_t count_ans = ldns_rr_list_rr_count(answer);
-    // size_t count_auth = ldns_rr_list_rr_count(authority);
-    // size_t count_add = ldns_rr_list_rr_count(additional);
-
-    // if (count_ans > 0) {
-    //     return ldns_rr_list_rr(answer, 0);
-    // }
-    // if (count_auth > 0) {
-    //     // must loop through all until we reach one that doesnt' fail - idk?
-    //     // for (int i = 0; i < count_auth; i++) {
-
-    //         // if (count_auth[i]) {
-    //         //     return 
-    //         // }
-    //     // }
-    //     int index = rand() % count_add;
-    //     std::string server = ldns_rr_list_rr(additional, index)
-    //     sendQuery(server, )
-
-    // }
-
 }
 
 // ldns_pkt* serializePacket() {
