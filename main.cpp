@@ -1,6 +1,8 @@
 #include <iostream>
 #include <string>
+#include <ldns/ldns.h>
 #include "resolver.h"
+
 using namespace std;
 
 int main(int argc, char* argv[]) {
@@ -13,7 +15,7 @@ int main(int argc, char* argv[]) {
     std::string globalDomain = argv[1];
     std::string requestType = argv[2];
     // std::string answer = iterativeDNS(globalDomain, requestType);
-    std::string answer = iterativeDNS(argv[1], argv[2]);
+    ldns_rr_list* answer = iterativeDNS(argv[1], argv[2]);
 
     return 0;
 }
