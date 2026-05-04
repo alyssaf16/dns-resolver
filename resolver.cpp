@@ -5,6 +5,10 @@
 #include <ldns/ldns.h>
 #include <sys/time.h>
 #include "resolver.h"
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <thread>
+#include <vector>
 
 const std::array<std::string, 13> ROOT_SERVERS = {
     "198.41.0.4",    // a.root-servers.net
@@ -218,15 +222,85 @@ ldns_rr_list* iterativeDNS(char* domainQuery, char* requestType) {
 
 // }
 
-// void listen() {
-//     // create listening socket
-//     // listen perpetually
-// }
+void vListen() {
+    // create listening socket
+    // listen perpetually
+    int serverSocket = socket(AF_INET, SOCK_DGRAM, 0);
+    // specify address
+    sockaddr_in serverAddress;
+    serverAddress.sin_family = AF_INET;
+    serverAddress.sin_port = htons(8080);
+    serverAddress.sin_addr.s_addr = INADDR_ANY;
+    // bind socket
+    if (bind(serverSocket, (struct sockaddr*)&serverAddress, sizeof(serverAddress)) < 0) {
+        perror("bind failed");
+        close(serverSocket);
+        return;
+    }
+    char buffer[1024];
+    struct sockaddr_in clientAddr;
+    socklen_t addrLen = sizeof(clientAddr);
+    while (true) {
+        ssize_t bytesReceived = recvfrom(serverSocket, buffer, sizeof(buffer), 0, (struct sockaddr*)&clientAddr, &addrLen);
+        if (bytesReceived < 0) {
+            perror("recvfrom failed");
+            continue;
+        }
+        std::cout << "Received " << bytesReceived << "bytes\n";
+        std::vector<uint8_t> packet(buffer, buffer + bytesReceived);
+        sockaddr_in clientCopy = clientAddr;
+        std::vector<char> bufferCopy(buffer, buffer + bytesReceived);
+        std::thread t(handleQuery, serverSocket, clientCopy, bufferCopy, bytesReceived);
+        t.detach();
+    }
 
-// void handleQuery() {
-//     // get the data
-//     // get the questions
-//     // call iterative DNS on teh first question
-//     // build a response packet
-//     // send it back
-// }
+    free(buffer);
+    free(&clientAddr);
+    close(serverSocket);
+}
+
+void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buffer, size_t bytesReceived) {
+    // get the data
+    // get the questions
+    // call iterative DNS on teh first question
+    // build a response packet
+    // send it back
+    
+    // goal: domainQuery, requestType
+    ldns_pkt *qPkt = nullptr;
+    ldns_status status = ldns_wire2pkt(&qPkt, (const uint8_t*)buffer.data(), bytesReceived);
+    ldns_rr_list *questions = ldns_pkt_question(qPkt);
+    ldns_rr *q = ldns_rr_list_rr(questions, 0);
+    // domain name
+    ldns_rdf *name = ldns_rr_owner(q);
+    char *domain_str = ldns_rdf2str(name);
+    // record type
+    ldns_rr_type type = ldns_rr_get_type(q);
+    char *typeStr = ldns_rr_type2str(type);
+
+    ldns_rr_list* answers = iterativeDNS(domain_str, typeStr);
+    ldns_pkt *aPkt = ldns_pkt_new();
+    // repsonse should copy id from query
+    ldns_pkt_set_id(aPkt, ldns_pkt_id(qPkt));
+    ldns_pkt_set_qr(aPkt, true);
+    ldns_pkt_set_aa(aPkt, false);
+    ldns_pkt_set_rd(aPkt, ldns_pkt_rd(qPkt));
+    ldns_pkt_set_ra(aPkt, true);
+
+    ldns_rr *ans = ldns_rr_list_rr(answers, 0);
+    char *ansStr = ldns_rr2str(ans);
+    std::cout << ansStr <<std::endl;
+    // add quesiton back
+    ldns_pkt_push_rr_list(aPkt, LDNS_SECTION_QUESTION, questions);
+    // send back response to client
+    ldns_pkt_push_rr_list(aPkt, LDNS_SECTION_ANSWER, answers);
+    uint8_t *wire = nullptr;
+    size_t wireLen = 0;
+    ldns_pkt2wire(&wire, aPkt, &wireLen);
+    sendto(serverSocket, wire, wireLen, 0, (struct sockaddr*)clientAddr, sizeof(clientAddr));
+    free(domainStr);
+    free(typeStr);
+    LDNS_FREE(wire);
+    ldns_pkt_free(qPkt);
+    ldns_pkt_free(aPkt);
+}
