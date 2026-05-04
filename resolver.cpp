@@ -151,6 +151,36 @@ ldns_rr_list* iterativeDNS(char* domainQuery, char* requestType) {
                     break;
                 }
             }
+
+            if (nextServer.empty()) {
+                for (size_t i = 0; i < count_auth; i++) {
+                    ldns_rr *record = ldns_rr_list_rr(authority, i);
+
+                    if (ldns_rr_get_type(record) != LDNS_RR_TYPE_NS) {
+                        continue;
+                    }
+
+                    ldns_rdf *nsName = ldns_rr_rdf(record, 0);
+                    char *nsStr = ldns_rdf2str(nsName);
+
+                    ldns_rr_list *nsAnswer = iterativeDNS(nsStr, (char*)"A");
+                    free(nsStr);
+
+                    if (nsAnswer != nullptr && ldns_rr_list_rr_count(nsAnswer) > 0) {
+                        ldns_rr *ansRecord = ldns_rr_list_rr(nsAnswer, 0);
+                        char *ip = ldns_rdf2str(ldns_rr_rdf(ansRecord, 0));
+                        nextServer = ip;
+                        free(ip);
+                        ldns_rr_list_deep_free(nsAnswer);
+                        break;
+                    }
+
+                    if (nsAnswer != nullptr) {
+                        ldns_rr_list_deep_free(nsAnswer);
+                    }
+                }
+            }
+
             ldns_pkt_free(response);
             // if we didn't find any match, then return null
             if (nextServer.empty()) {
@@ -186,4 +216,17 @@ ldns_rr_list* iterativeDNS(char* domainQuery, char* requestType) {
 
 // ldns_pkt* serializePacket() {
 
+// }
+
+// void listen() {
+//     // create listening socket
+//     // listen perpetually
+// }
+
+// void handleQuery() {
+//     // get the data
+//     // get the questions
+//     // call iterative DNS on teh first question
+//     // build a response packet
+//     // send it back
 // }

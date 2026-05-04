@@ -15,6 +15,8 @@ int main(int argc, char* argv[]) {
     // std::string globalDomain = argv[1];
     // std::string requestType = argv[2];
     // std::string answer = iterativeDNS(globalDomain, requestType);
+
+    // move this to handle query and just call listen
     ldns_rr_list* answers = iterativeDNS(argv[1], argv[2]);
     ldns_rr *ans = ldns_rr_list_rr(answers, 0);
     char *ansStr = ldns_rr2str(ans);
