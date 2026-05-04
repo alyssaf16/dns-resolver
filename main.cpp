@@ -12,11 +12,13 @@ int main(int argc, char* argv[]) {
         std::cerr << "Error: Must be in format ./main <globalDomain> <query>" <<std::endl;
         return 1;
     }
-    std::string globalDomain = argv[1];
-    std::string requestType = argv[2];
+    // std::string globalDomain = argv[1];
+    // std::string requestType = argv[2];
     // std::string answer = iterativeDNS(globalDomain, requestType);
-    ldns_rr_list* answer = iterativeDNS(argv[1], argv[2]);
-
+    ldns_rr_list* answers = iterativeDNS(argv[1], argv[2]);
+    ldns_rr *ans = ldns_rr_list_rr(answers, 0);
+    char *ansStr = ldns_rr2str(ans);
+    std::cout << ansStr <<std::endl;
     return 0;
 }
 
