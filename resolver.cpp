@@ -9,6 +9,7 @@
 #include <netinet/in.h>
 #include <thread>
 #include <vector>
+#include <string_view>
 
 const std::array<std::string, 13> ROOT_SERVERS = {
     "198.41.0.4",    // a.root-servers.net
@@ -268,7 +269,17 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
     
     // goal: domainQuery, requestType
     ldns_pkt *qPkt = nullptr;
-    ldns_status status = ldns_wire2pkt(&qPkt, (const uint8_t*)buffer.data(), bytesReceived);
+    const uint8_t* ptr = reinterpret_cast<const uint8_t*>(buffer.data());
+    ldns_status status = ldns_wire2pkt(&qPkt, ptr, bytesReceived);
+    if (status != LDNS_STATUS_OK) {
+        std::cerr << "Error: couldn't send query" <<std::endl;
+    }
+    char* pkt_str = ldns_pkt2str(qPkt);
+    if (pkt_str) {
+        std::cout << pkt_str << std::endl;
+        LDNS_FREE(pkt_str);
+    }
+
     ldns_rr_list *questions = ldns_pkt_question(qPkt);
     ldns_rr *q = ldns_rr_list_rr(questions, 0);
     // domain name
@@ -277,7 +288,6 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
     // record type
     ldns_rr_type type = ldns_rr_get_type(q);
     char *typeStr = ldns_rr_type2str(type);
-
     ldns_rr_list* answers = iterativeDNS(domainStr, typeStr);
     ldns_pkt *aPkt = ldns_pkt_new();
     // repsonse should copy id from query
@@ -296,11 +306,14 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
     ldns_pkt_push_rr_list(aPkt, LDNS_SECTION_ANSWER, answers);
     uint8_t *wire = nullptr;
     size_t wireLen = 0;
+    std::cerr << "DURING HANDLE QUERY 1" <<std::endl;
     ldns_pkt2wire(&wire, aPkt, &wireLen);
     sendto(serverSocket, wire, wireLen, 0, (struct sockaddr*)&clientAddr, sizeof(clientAddr));
     free(domainStr);
     free(typeStr);
-    LDNS_FREE(wire);
-    ldns_pkt_free(qPkt);
-    ldns_pkt_free(aPkt);
+    // std::cerr << "DURING HANDLE QUERY 2" << qPkt << std::endl;
+    // // LDNS_FREE(wire);
+    // // ldns_pkt_free(qPkt);
+    // // ldns_pkt_free(aPkt);
+    // std::cerr << "DURING HANDLE QUERY 3" << aPkt <<std::endl;
 }
