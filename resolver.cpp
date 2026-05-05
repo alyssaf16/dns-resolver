@@ -34,10 +34,6 @@ const std::array<std::string, 3> RECURSIVE_SERVERS = {
 };
 
 std::string findMatchRecord(ldns_rr_list *additional, ldns_rdf *ns_name) {
-    /*
-    Finds and returns the matching glue record in the additional section. If not found, an empty string is returned.
-    */
-    
     size_t count = ldns_rr_list_rr_count(additional);
     for (size_t i = 0; i < count; i++) {
         ldns_rr *addRecord = ldns_rr_list_rr(additional, i);
@@ -52,9 +48,6 @@ std::string findMatchRecord(ldns_rr_list *additional, ldns_rdf *ns_name) {
 }
 
 ldns_pkt* sendQuery(std::string serverIP, char* domainQuery, char* requestType, bool rd) {
-    /*
-    Sends a query to a server and returns the response.
-    */
     ldns_rdf *domain = ldns_dname_new_frm_str(domainQuery);
     if (domain == nullptr) {
         std::cerr << "Error: domain is null" <<std::endl;
