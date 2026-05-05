@@ -27,7 +27,17 @@ const std::array<std::string, 13> ROOT_SERVERS = {
     "202.12.27.33"   // m.root-servers.net
 };
 
+const std::array<std::string, 3> RECURSIVE_SERVERS = {
+    "8.8.8.8",
+    "1.1.1.1",
+    "9.9.9.9"
+};
+
 std::string findMatchRecord(ldns_rr_list *additional, ldns_rdf *ns_name) {
+    /*
+    Finds and returns the matching glue record in the additional section. If not found, an empty string is returned.
+    */
+    
     size_t count = ldns_rr_list_rr_count(additional);
     for (size_t i = 0; i < count; i++) {
         ldns_rr *addRecord = ldns_rr_list_rr(additional, i);
@@ -41,10 +51,10 @@ std::string findMatchRecord(ldns_rr_list *additional, ldns_rdf *ns_name) {
     return "";
 }
 
-
-
-// helper that sends 1 DNS question to 1 server, returning raw DNS response pkt
-ldns_pkt* sendQuery(std::string serverIP, char* domainQuery, char* requestType) {
+ldns_pkt* sendQuery(std::string serverIP, char* domainQuery, char* requestType, bool rd) {
+    /*
+    Sends a query to a server and returns the response.
+    */
     ldns_rdf *domain = ldns_dname_new_frm_str(domainQuery);
     if (domain == nullptr) {
         std::cerr << "Error: domain is null" <<std::endl;
@@ -52,7 +62,7 @@ ldns_pkt* sendQuery(std::string serverIP, char* domainQuery, char* requestType) 
     }
 
     ldns_rr_type rrType = ldns_get_rr_type_by_name(requestType);
-    ldns_pkt *query = ldns_pkt_query_new(domain, rrType, LDNS_RR_CLASS_IN, 0); // change to be requestType
+    ldns_pkt *query = ldns_pkt_query_new(domain, rrType, LDNS_RR_CLASS_IN, rd ? LDNS_RD : 0);
     if (query == nullptr) {
         ldns_rdf_free(domain);
         std::cerr << "Error: could not create query packet" <<std::endl;
@@ -69,7 +79,7 @@ ldns_pkt* sendQuery(std::string serverIP, char* domainQuery, char* requestType) 
         ldns_pkt_free(query);
         return nullptr;
     }
-
+    std::cerr << "DOMAIN QUERY: " << serverIP <<std::endl;
     ldns_rdf *serverRDF = ldns_rdf_new_frm_str(LDNS_RDF_TYPE_A, serverIP.c_str());
     if (serverRDF == nullptr) {
         std::cerr << "Error: server ip is invalid" <<std::endl;
@@ -78,18 +88,13 @@ ldns_pkt* sendQuery(std::string serverIP, char* domainQuery, char* requestType) 
         return nullptr;
     }
 
-    // ldns_pkt *response = nullptr;
     size_t addrLen = 0;
     size_t answerSize = 0;
     struct timeval tv;
     tv.tv_sec = 2;
     tv.tv_usec = 0;
 
-    // send the query to the server - serialize DNS library
-   // struct sockaddr_storage *serverAddr = ldns_rdf2native_sockaddr_storage(serverRDF, 53, &addrLen);
-    //ldns_rdf2native_sockaddr_storage(serverRDF, 53, &addrLen); // converts ldns format into a socket
     struct sockaddr_storage *serverAddr = ldns_rdf2native_sockaddr_storage(serverRDF, 53, &addrLen);
-
     ldns_status send_status = ldns_udp_send(&result, buf, serverAddr, addrLen, tv, &answerSize);
 
     ldns_buffer_free(buf);
@@ -102,7 +107,8 @@ ldns_pkt* sendQuery(std::string serverIP, char* domainQuery, char* requestType) 
         std::cerr << "Error: couldn't send query" <<std::endl;
         return nullptr;
     }
-    // we unpack in the iterativeDNS function
+
+    // unpack this in iterativeDNS
     ldns_pkt *pktResult = nullptr;
     ldns_status resultStatus = ldns_wire2pkt(&pktResult, result, answerSize);
     if (resultStatus != LDNS_STATUS_OK) {
@@ -119,7 +125,7 @@ ldns_rr_list* iterativeDNS(char* domainQuery, char* requestType) {
     std::string server = ROOT_SERVERS[index];
     
     while (true) {
-        ldns_pkt *response = sendQuery(server, domainQuery, requestType);
+        ldns_pkt *response = sendQuery(server, domainQuery, requestType, 0);
         // if response does not has final answer
         if (response == nullptr) {
             std::cerr << "Error: ldns status is not okay" <<std::endl;
@@ -247,7 +253,7 @@ void vListen() {
             perror("recvfrom failed");
             continue;
         }
-        std::cout << "Received " << bytesReceived << "bytes\n";
+        std::cout << "Received " << bytesReceived << " bytes\n";
         std::vector<uint8_t> packet(buffer, buffer + bytesReceived);
         sockaddr_in clientCopy = clientAddr;
         std::vector<char> bufferCopy(buffer, buffer + bytesReceived);
@@ -255,8 +261,8 @@ void vListen() {
         t.detach();
     }
 
-    free(buffer);
-    free(&clientAddr);
+    // free(buffer);
+    // free(&clientAddr);
     close(serverSocket);
 }
 
@@ -275,6 +281,9 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
         std::cerr << "Error: couldn't send query" <<std::endl;
     }
 
+    bool rd = ldns_pkt_rd(qPkt);
+    // bool ra = ldns_pkt_ra(qPkt);
+
     ldns_rr_list *questions = ldns_pkt_question(qPkt);
     ldns_rr *q = ldns_rr_list_rr(questions, 0);
     // domain name
@@ -283,7 +292,20 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
     // record type
     ldns_rr_type type = ldns_rr_get_type(q);
     char *typeStr = ldns_rr_type2str(type);
-    ldns_rr_list* answers = iterativeDNS(domainStr, typeStr);
+    ldns_rr_list* answers;
+    if (rd == 0){
+        answers = iterativeDNS(domainStr, typeStr);
+    } else {
+        int index = rand() % RECURSIVE_SERVERS.size();
+        std::string server = RECURSIVE_SERVERS[index];
+        ldns_pkt *response = sendQuery(server, domainStr, typeStr, rd ? LDNS_RD : 0);
+        if (response == nullptr) {
+            std::cerr << "Error: ldns status is not okay" <<std::endl;
+        }
+        // unpack response
+        answers = ldns_pkt_answer(response);
+    }
+    
     ldns_pkt *aPkt = ldns_pkt_new();
     // repsonse should copy id from query
     ldns_pkt_set_id(aPkt, ldns_pkt_id(qPkt));
