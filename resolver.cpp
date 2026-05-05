@@ -230,7 +230,7 @@ void vListen() {
     // specify address
     sockaddr_in serverAddress;
     serverAddress.sin_family = AF_INET;
-    serverAddress.sin_port = htons(8080);
+    serverAddress.sin_port = htons(53);
     serverAddress.sin_addr.s_addr = INADDR_ANY;
     // bind socket
     if (bind(serverSocket, (struct sockaddr*)&serverAddress, sizeof(serverAddress)) < 0) {
@@ -274,11 +274,6 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
     if (status != LDNS_STATUS_OK) {
         std::cerr << "Error: couldn't send query" <<std::endl;
     }
-    char* pkt_str = ldns_pkt2str(qPkt);
-    if (pkt_str) {
-        std::cout << pkt_str << std::endl;
-        LDNS_FREE(pkt_str);
-    }
 
     ldns_rr_list *questions = ldns_pkt_question(qPkt);
     ldns_rr *q = ldns_rr_list_rr(questions, 0);
@@ -306,7 +301,6 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
     ldns_pkt_push_rr_list(aPkt, LDNS_SECTION_ANSWER, answers);
     uint8_t *wire = nullptr;
     size_t wireLen = 0;
-    std::cerr << "DURING HANDLE QUERY 1" <<std::endl;
     ldns_pkt2wire(&wire, aPkt, &wireLen);
     sendto(serverSocket, wire, wireLen, 0, (struct sockaddr*)&clientAddr, sizeof(clientAddr));
     free(domainStr);
