@@ -79,7 +79,7 @@ ldns_pkt* sendQuery(std::string serverIP, char* domainQuery, char* requestType, 
         ldns_pkt_free(query);
         return nullptr;
     }
-    std::cerr << "DOMAIN QUERY: " << serverIP <<std::endl;
+
     ldns_rdf *serverRDF = ldns_rdf_new_frm_str(LDNS_RDF_TYPE_A, serverIP.c_str());
     if (serverRDF == nullptr) {
         std::cerr << "Error: server ip is invalid" <<std::endl;
@@ -103,7 +103,6 @@ ldns_pkt* sendQuery(std::string serverIP, char* domainQuery, char* requestType, 
     free(serverAddr);
     
     if (send_status != LDNS_STATUS_OK || result == nullptr) {
-        
         std::cerr << "Error: couldn't send query" <<std::endl;
         return nullptr;
     }
@@ -204,34 +203,9 @@ ldns_rr_list* iterativeDNS(char* domainQuery, char* requestType) {
         ldns_pkt_free(response);
         return nullptr;
     }
-
-    // send DNS query aka packet request
-    // ldns_rdf *domain = ldns_dname_new_frm_str(domainQuery);
-    // ldns_pkt *query = ldns_pkt_query_new(domain, LDNS_RR_TYPE_A, LDNS_RR_CLASS_IN, 0); // change to be requestType
-    // //request(domainQuery, requestType)
-    // sendQuery(server, ldns_pkt)
-
-            // if additional 
-        // if (count_add > 0) {
-        //     ldns_rr *add_rr = ldns_rr_list_rr(additional, 0);
-        //     if (ldns_rr_get_type(add_rr) == LDNS_RR_TYPE_A) {
-        //         ldns_rdf *ipd_rdf = ldns_rr_rdf(add_rr, 0);
-        //         char *ip_str = ldns_rdf2str(ip_rdf);
-        //         server = std::string(ip_str);
-        //         free(ip_str);
-        //         continue;
-        //     }
-        // }
-
 }
 
-// ldns_pkt* serializePacket() {
-
-// }
-
 void vListen() {
-    // create listening socket
-    // listen perpetually
     int serverSocket = socket(AF_INET, SOCK_DGRAM, 0);
     // specify address
     sockaddr_in serverAddress;
@@ -261,19 +235,10 @@ void vListen() {
         t.detach();
     }
 
-    // free(buffer);
-    // free(&clientAddr);
     close(serverSocket);
 }
 
 void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buffer, size_t bytesReceived) {
-    // get the data
-    // get the questions
-    // call iterative DNS on teh first question
-    // build a response packet
-    // send it back
-    
-    // goal: domainQuery, requestType
     ldns_pkt *qPkt = nullptr;
     const uint8_t* ptr = reinterpret_cast<const uint8_t*>(buffer.data());
     ldns_status status = ldns_wire2pkt(&qPkt, ptr, bytesReceived);
@@ -282,17 +247,19 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
     }
 
     bool rd = ldns_pkt_rd(qPkt);
-    // bool ra = ldns_pkt_ra(qPkt);
 
     ldns_rr_list *questions = ldns_pkt_question(qPkt);
     ldns_rr *q = ldns_rr_list_rr(questions, 0);
+
     // domain name
     ldns_rdf *name = ldns_rr_owner(q);
     char *domainStr = ldns_rdf2str(name);
+
     // record type
     ldns_rr_type type = ldns_rr_get_type(q);
     char *typeStr = ldns_rr_type2str(type);
     ldns_rr_list* answers;
+
     if (rd == 0){
         answers = iterativeDNS(domainStr, typeStr);
     } else {
@@ -302,7 +269,6 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
         if (response == nullptr) {
             std::cerr << "Error: ldns status is not okay" <<std::endl;
         }
-        // unpack response
         answers = ldns_pkt_answer(response);
     }
     
@@ -327,9 +293,4 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
     sendto(serverSocket, wire, wireLen, 0, (struct sockaddr*)&clientAddr, sizeof(clientAddr));
     free(domainStr);
     free(typeStr);
-    // std::cerr << "DURING HANDLE QUERY 2" << qPkt << std::endl;
-    // // LDNS_FREE(wire);
-    // // ldns_pkt_free(qPkt);
-    // // ldns_pkt_free(aPkt);
-    // std::cerr << "DURING HANDLE QUERY 3" << aPkt <<std::endl;
 }
