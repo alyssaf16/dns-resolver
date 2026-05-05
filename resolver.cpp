@@ -273,12 +273,12 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
     ldns_rr *q = ldns_rr_list_rr(questions, 0);
     // domain name
     ldns_rdf *name = ldns_rr_owner(q);
-    char *domain_str = ldns_rdf2str(name);
+    char *domainStr = ldns_rdf2str(name);
     // record type
     ldns_rr_type type = ldns_rr_get_type(q);
     char *typeStr = ldns_rr_type2str(type);
 
-    ldns_rr_list* answers = iterativeDNS(domain_str, typeStr);
+    ldns_rr_list* answers = iterativeDNS(domainStr, typeStr);
     ldns_pkt *aPkt = ldns_pkt_new();
     // repsonse should copy id from query
     ldns_pkt_set_id(aPkt, ldns_pkt_id(qPkt));
@@ -297,7 +297,7 @@ void handleQuery(int serverSocket, sockaddr_in clientAddr, std::vector<char> buf
     uint8_t *wire = nullptr;
     size_t wireLen = 0;
     ldns_pkt2wire(&wire, aPkt, &wireLen);
-    sendto(serverSocket, wire, wireLen, 0, (struct sockaddr*)clientAddr, sizeof(clientAddr));
+    sendto(serverSocket, wire, wireLen, 0, (struct sockaddr*)&clientAddr, sizeof(clientAddr));
     free(domainStr);
     free(typeStr);
     LDNS_FREE(wire);
